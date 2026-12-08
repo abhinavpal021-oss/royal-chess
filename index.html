@@ -1,0 +1,201 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Royal Chess | Play Online</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101722;color:#f5f5f5;font-family:Arial,sans-serif}
+header{padding:22px 6%;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #303c4b}
+.logo{font-size:25px;font-weight:bold;color:#e9bd73}
+main{max-width:1050px;margin:35px auto;padding:15px;display:grid;grid-template-columns:minmax(280px,600px) minmax(230px,1fr);gap:30px}
+h1{margin:0 0 8px;font-size:30px}
+.muted{color:#9caabd;font-size:14px}
+.panel{background:#1b2736;border:1px solid #354355;border-radius:14px;padding:18px}
+#board{width:100%;display:grid;grid-template-columns:repeat(8,1fr);border:5px solid #293648;border-radius:5px;overflow:hidden;margin-top:18px}
+.square{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:clamp(25px,5.5vw,53px);cursor:pointer;position:relative;user-select:none}
+.light{background:#eee2c9;color:#fff}
+.dark{background:#a47b55;color:#171717}
+.square.selected{background:#e8cf55!important}
+.square.target:after{content:"";width:23%;height:23%;border-radius:50%;background:#397b4b;position:absolute;opacity:.8}
+.square.capture:after{content:"";position:absolute;inset:3px;border:4px solid #397b4b;border-radius:50%}
+button,select{border:0;border-radius:8px;padding:12px 15px;background:#e9bd73;color:#18202b;font-weight:bold;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+.controls{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}
+.controls button{flex:1}
+select{width:100%;margin:12px 0}
+#status{background:#25364a;padding:14px;border-radius:8px;margin:15px 0;color:#e9bd73;font-weight:bold}
+#history{max-height:230px;overflow:auto;line-height:2;color:#cbd5e1;font-size:14px}
+.move{display:inline-block;margin-right:12px}
+footer{text-align:center;color:#718096;padding:25px;font-size:13px}
+@media(max-width:700px){main{grid-template-columns:1fr;margin:15px auto;gap:18px}header{padding:18px}.square{font-size:clamp(27px,9vw,48px)}}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">♟ ROYAL CHESS</div>
+<div class="muted">THINK · PLAN · PLAY</div>
+</header>
+<main>
+<section>
+<h1>Play Chess</h1>
+<p class="muted">Challenge your mind. Make your move.</p>
+<div class="panel">
+<div class="muted" id="turn">White to move</div>
+<div id="board"></div>
+<div id="status">Welcome! Start a new game.</div>
+<div class="controls">
+<button onclick="newGame()">New Game</button>
+<button onclick="undoMove()">Undo</button>
+<button onclick="flipBoard()">Flip Board</button>
+</div>
+</div>
+</section>
+<aside class="panel">
+<h2>Game Settings</h2>
+<label class="muted" for="mode">Playing mode</label>
+<select id="mode" onchange="newGame()">
+<option value="friend">Two Players</option>
+<option value="computer">Play vs Computer</option>
+</select>
+<label class="muted" for="level">Computer level</label>
+<select id="level">
+<option value="easy">Easy</option>
+<option value="medium">Medium</option>
+<option value="hard">Hard</option>
+</select>
+<h3>Move History</h3>
+<div id="history">No moves yet.</div>
+<div class="controls">
+<button onclick="newGame()">Restart Game</button>
+</div>
+</aside>
+</main>
+<footer>ROYAL CHESS · A CLASSIC GAME OF STRATEGY</footer>
+<script>
+const game = new Chess();
+const board = document.getElementById("board");
+const statusBox = document.getElementById("status");
+const turnBox = document.getElementById("turn");
+const historyBox = document.getElementById("history");
+const symbols = {
+wp:"♙",wn:"♘",wb:"♗",wr:"♖",wq:"♕",wk:"♔",
+bp:"♟",bn:"♞",bb:"♝",br:"♜",bq:"♛",bk:"♚"
+};
+let selected=null, legalMoves=[], flipped=false, thinking=false;
+function render(){
+ board.innerHTML="";
+ const files="abcdefgh";
+ const ranks=flipped?[1,2,3,4,5,6,7,8]:[8,7,6,5,4,3,2,1];
+ const cols=flipped?[7,6,5,4,3,2,1,0]:[0,1,2,3,4,5,6,7];
+ const position=game.board();
+ ranks.forEach(rank=>{
+  cols.forEach(file=>{
+   const square=files[file]+rank;
+   const piece=position[8-rank][file];
+   const el=document.createElement("div");
+   el.className="square "+((file+rank)%2===0?"light":"dark");
+   if(selected===square)el.classList.add("selected");
+   if(legalMoves.some(m=>m.to===square)){
+    el.classList.add(piece?"capture":"target");
+   }
+   el.textContent=piece?symbols[piece.color+piece.type]:"";
+   el.onclick=()=>clickSquare(square);
+   board.appendChild(el);
+  });
+ });
+ updateInfo();
+}
+function updateInfo(){
+ const history=game.history();
+ historyBox.innerHTML=history.length?
+ history.map((m,i)=>i%2===0?`<span class="move">${Math.floor(i/2)+1}. ${m}</span>`:`<span class="move">${m}</span>`).join(" "):"No moves yet.";
+ if(game.isCheckmate()){
+  statusBox.textContent="Checkmate! "+(game.turn()==="w"?"Black":"White")+" wins!";
+ }else if(game.isDraw()){
+  statusBox.textContent="Game drawn!";
+ }else{
+  statusBox.textContent=game.isCheck()?"Check!":"Game in progress";
+ }
+ turnBox.textContent=game.turn()==="w"?"White to move":"Black to move";
+}
+function clickSquare(square){
+ if(thinking||game.game_over())return;
+ if(game.turn()==="b"&&document.getElementById("mode").value==="computer")return;
+ const moves=game.moves({square:square,verbose:true});
+ if(selected&&legalMoves.some(m=>m.to===square)){
+  makeMove(selected,square);
+  return;
+ }
+ if(moves.length){
+  selected=square;
+  legalMoves=moves;
+ }else{
+  selected=null;
+  legalMoves=[];
+ }
+ render();
+}
+function makeMove(from,to){
+ let promotion="q";
+ const piece=game.get(from);
+ if(piece&&piece.type==="p"&&(to[1]==="8"||to[1]==="1")){
+  const choice=prompt("Promote to: q (Queen), r (Rook), b (Bishop), n (Knight)","q");
+  promotion=["q","r","b","n"].includes((choice||"q").toLowerCase())?(choice||"q").toLowerCase():"q";
+ }
+ const result=game.move({from,to,promotion});
+ selected=null;legalMoves=[];
+ if(result){
+  render();
+  if(!game.game_over()&&document.getElementById("mode").value==="computer"&&game.turn()==="b"){
+   thinking=true;
+   statusBox.textContent="Computer is thinking...";
+   setTimeout(computerMove,500);
+  }
+ }else render();
+}
+function computerMove(){
+ if(game.game_over()){thinking=false;return;}
+ const moves=game.moves({verbose:true});
+ if(!moves.length){thinking=false;render();return;}
+ const level=document.getElementById("level").value;
+ const values={p:100,n:320,b:330,r:500,q:900,k:20000};
+ let chosen=moves[Math.floor(Math.random()*moves.length)];
+ if(level!=="easy"){
+  let best=-Infinity;
+  moves.forEach(move=>{
+   game.move(move);
+   let score=0;
+   const pieces=game.board();
+   pieces.forEach(row=>row.forEach(p=>{
+    if(p)score+=(p.color==="b"?1:-1)*values[p.type];
+   }));
+   score+=Math.random()*20;
+   game.undo();
+   if(score>best){best=score;chosen=move;}
+  });
+ }
+ game.move({from:chosen.from,to:chosen.to,promotion:"q"});
+ thinking=false;
+ render();
+}
+function undoMove(){
+ if(thinking)return;
+ if(game.history().length){
+  game.undo();
+  if(document.getElementById("mode").value==="computer"&&game.turn()==="b"&&game.history().length)game.undo();
+ }
+ selected=null;legalMoves=[];render();
+}
+function newGame(){
+ game.reset();selected=null;legalMoves=[];thinking=false;render();
+ statusBox.textContent="New game started!";
+}
+function flipBoard(){flipped=!flipped;render();}
+render();
+</script>
+</body>
+</html>
